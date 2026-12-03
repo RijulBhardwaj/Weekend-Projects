@@ -1,22 +1,58 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="Weekend Projects logo" width="120" />
+<table>
+<tr>
+<td width="170" align="center"><img src="assets/mascot.svg" width="140" alt="Cartoon coffee mug with steam, holding a wrench and a screwdriver, wearing a SAT SUN label."></td>
+<td>
+<h1>Weekend Projects</h1>
+<b>Small, self-contained ML and web experiments.</b><br>
+<b>Built end to end, over weekends.</b>
+</td>
+</tr>
+</table>
 
-# Weekend Projects
+<p align="center">
+<a href="#quickstart"><img src="https://img.shields.io/badge/QUICK_START-RUN_IT-22C55E?style=for-the-badge&labelColor=0D1117" alt="QUICK START: RUN IT"></a>
+<a href="#results"><img src="https://img.shields.io/badge/SPAM_ACCURACY-97.4%25-F59E0B?style=for-the-badge&labelColor=0D1117" alt="SPAM ACCURACY: 97.4%"></a>
+<img src="https://img.shields.io/badge/PYTHON-3.9%2B-3776AB?style=for-the-badge&labelColor=0D1117" alt="PYTHON: 3.9+">
+<a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-16A34A?style=for-the-badge&labelColor=0D1117" alt="LICENSE: MIT"></a>
+<img src="https://img.shields.io/badge/STACK-SCIKIT--LEARN_%2B_STREAMLIT-FF4B4B?style=for-the-badge&labelColor=0D1117" alt="STACK: SCIKIT-LEARN + STREAMLIT">
+</p>
+<p align="center">
+<img src="https://img.shields.io/badge/scikit--learn-F7931E?style=flat&logo=scikitlearn&logoColor=white" alt="scikit-learn">
+<img src="https://img.shields.io/badge/pandas-150458?style=flat&logo=pandas&logoColor=white" alt="pandas">
+<img src="https://img.shields.io/badge/TensorFlow-FF6F00?style=flat&logo=tensorflow&logoColor=white" alt="TensorFlow">
+<img src="https://img.shields.io/badge/OpenCV-5C3EE8?style=flat&logo=opencv&logoColor=white" alt="OpenCV">
+<img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=flat&logo=streamlit&logoColor=white" alt="Streamlit">
+<img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat&logo=javascript&logoColor=black" alt="JavaScript">
+</p>
+<!-- LIVE_DEMO -->
 
-**Small, self-contained ML and web experiments, built end to end over weekends.**
+<img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&color=22C55E&background=0D1117&width=600&center=true&vCenter=true&lines=python+evaluate.py;streamlit+run+spam_detector.py" alt="Animated terminal line typing: python evaluate.py ; streamlit run spam_detector.py">
 
-![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-ML-F7931E?logo=scikitlearn&logoColor=white)
-![TensorFlow](https://img.shields.io/badge/TensorFlow-Keras-FF6F00?logo=tensorflow&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
-![License](https://img.shields.io/github/license/RijulBhardwaj/Weekend-Projects)
+<img src="assets/story.svg" width="100%" alt="Comic strip: a coffee mug worries unfinished weekend ideas die, builds a TF-IDF spam classifier, and Logistic Regression reaches 97.4% accuracy with no ham flagged as spam.">
 
 [Features](#features) · [Architecture](#architecture) · [Quickstart](#quickstart) · [Results](#results) · [Roadmap](#roadmap)
 
 <img src="assets/banner.svg" alt="Weekend Projects spam detection pipeline: UCI SMS data, TF-IDF, Naive Bayes and Logistic Regression, Streamlit UI. Logistic Regression accuracy 0.974." width="900">
 
 </div>
+
+## 📰 News
+
+- **2026-12-03**: Illustrated README: mascot, comic strip and badge grid.
+- **2026-12-03**: README polish and small fixes (PR #2).
+- **2026-11-15**: CAT exam-practice platform: work in progress (PR #1).
+- **2025-12-02**: Repository created; spam detector and RNN image filters uploaded.
+
+
+## 📰 News
+
+- **2026-12-03**: Illustrated README: mascot, comic strip and badge grid.
+- **2026-12-03**: README polish and small fixes (PR #2).
+- **2026-11-15**: CAT exam-practice platform: work in progress (PR #1).
+- **2025-12-02**: Repository created; spam detector and RNN image filters uploaded.
+
 
 ## Features
 
