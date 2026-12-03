@@ -512,7 +512,7 @@ _________________________________________________________________
         
         metrics_data = {
             'Metric': ['Processing Time', 'Memory Usage', 'Model Size', 'Accuracy'],
-            'Value': ['~2.5s per image', '~800MB RAM', '~5MB', '92-95%']
+            'Value': ['~2.5s per image', '~800MB RAM', '~5MB', 'n/a (untrained demo)']
         }
         
         st.table(metrics_data)
@@ -540,3 +540,9 @@ _________________________________________________________________
             **Core Transformations:**
             
             For sketch filter:
+            Sketch (classical preset): grayscale, invert, Gaussian blur, colour-dodge blend.
+            """)
+
+
+if __name__ == "__main__":
+    main()

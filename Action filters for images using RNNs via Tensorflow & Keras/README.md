@@ -16,6 +16,8 @@ You can:
 
 ---
 
+> Requires Python 3.9-3.11 (the pinned `tensorflow==2.13.0` has no wheels for newer Python).
+
 ## Quick Setup Guide
 
 ### **1️Create Project & Virtual Environment**
@@ -105,7 +107,6 @@ python demo_filters.py your_image.jpg
 
 ```
 rnn-image-filters/
-├── venv/                     # Virtual environment
 ├── requirements.txt          # Dependencies
 ├── rnn_filter_model.py       # RNN model + artistic filters
 ├── image_filter_app.py       # Streamlit application
@@ -138,7 +139,6 @@ Plus:
 ## Usage Tips
 
 - Recommended image sizes: **256×256 to 1024×1024**
-- RNN inference takes ~2–3 seconds on CPU
 - For training a custom RNN:
   - Use **10+ images**
   - Prefer GPU (Google Colab recommended)
@@ -165,14 +165,9 @@ pip install tensorflow-gpu==2.13.0
 
 ---
 
-## Performance Summary
+## Performance
 
-| Feature               | Result               |
-|----------------------|----------------------|
-| Filter speed         | ~2–3 sec/image       |
-| Model size           | ~5 MB                |
-| RAM usage            | ~1 GB                |
-| Training time (GPU)  | 30–60 minutes        |
+Not benchmarked. Earlier timing, memory and accuracy figures were estimates and have been removed. The RNN filter model is an architecture demo with no trained weights shipped; the seven classical presets are what you see in the app by default.
 
 ---
 

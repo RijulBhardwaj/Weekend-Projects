@@ -114,4 +114,4 @@ def run_ui():
 if __name__ == "__main__":
     download_dataset()
     train_models()
-    print("Run the UI using:  streamlit run spam_detector.py")
+    run_ui()  # renders when launched via: streamlit run spam_detector.py
