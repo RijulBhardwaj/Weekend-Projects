@@ -29,8 +29,9 @@ A full **Streamlit web interface** allows users to train models, visualize metri
 ```
 .
 ├── spam_detector.py          # Main app: data, training, Streamlit UI  
-├── spam_detector2.py         # Secondary testing script (optional)
-├── main.py                   # Optional alternate execution script
+├── spam_detector2.py         # Identical copy of spam_detector.py
+├── main.py                   # Identical copy of spam_detector.py
+├── evaluate.py               # Prints test metrics for both models
 ├── nb_model.pkl              # Naïve Bayes trained model
 ├── lr_model.pkl              # Logistic Regression trained model
 ├── sms_spam.csv              # Prepared dataset
@@ -93,7 +94,7 @@ pip install -r requirements.txt
 Start the Streamlit dashboard:
 
 ```bash
-streamlit run streamlit_app.py
+streamlit run spam_detector.py
 ```
 
 This will open in your browser.
@@ -111,19 +112,31 @@ This will open in your browser.
 ### **Run from Command Line (No UI)**
 
 ```bash
-python main.py
+python spam_detector.py   # downloads data and trains models if needed, then run the UI command above
 ```
 
 ---
 
 ## **Dataset Information**
-The project currently uses a demo dataset inside `data_preparation.py`.
-
-For production, use the **SMS Spam Collection Dataset** from UCI ML Repository.  
-Update the function `load_and_prepare_data()` inside `data_preparation.py` to pull from a CSV or text file.
+The app uses the **UCI SMS Spam Collection** (5,574 messages), stored as `sms_spam.csv` (`label` 0 = ham, 1 = spam). If the CSV is missing, `spam_detector.py` downloads it from UCI.
 
 ---
 
 ## **License**
 This project is **open-source**, free for personal and educational use.
 
+
+
+---
+
+## **Results (measured)**
+Run with `python evaluate.py` (80/20 stratified split, `random_state=42`, 1,115 test messages; scikit-learn 1.9.1):
+
+| Model | Accuracy | Spam precision | Spam recall | Spam F1 |
+|---|---|---|---|---|
+| Multinomial Naive Bayes | 0.973 | 1.000 | 0.799 | 0.888 |
+| Logistic Regression | 0.974 | 1.000 | 0.805 | 0.892 |
+
+Both models are conservative: no ham was flagged as spam in this split, but about 20% of spam is missed.
+
+> The committed `.pkl` files were saved with scikit-learn 1.5.1 and trigger a version warning on newer releases. Delete them and rerun to retrain.
