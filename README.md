@@ -40,7 +40,7 @@
 
 ## Live app / Run locally
 
-The Scam Shield and Photo Studio projects are served from one Streamlit hub (`streamlit_app.py`).
+The Scam Shield, Movie Night and Photo Studio projects are served from one Streamlit hub (`streamlit_app.py`).
 
 ```bash
 pip install -r requirements.txt && streamlit run streamlit_app.py

@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,7 +16,7 @@ def _run(rel):
 def test_hub_loads_and_lists_tools():
     at = _run("streamlit_app.py")
     names = [s.value for s in at.subheader]
-    assert "Scam Shield" in names and "Photo Studio" in names
+    assert {"Scam Shield", "Movie Night", "Photo Studio"} <= set(names)
 
 
 def test_scam_shield_page_interaction():
@@ -45,3 +46,34 @@ def test_photo_studio_page_interaction():
     assert any("outline detected" in s.value for s in at.success)
     at.selectbox[1].select("Cartoon").run()
     assert not at.exception
+
+
+def test_movie_night_page_interaction(tmp_path, monkeypatch):
+    from tests.test_movies import make_synthetic
+    from weekend_apps import movies as mv
+
+    st.cache_resource.clear()
+    d, _, _ = make_synthetic(tmp_path)
+    monkeypatch.setattr(mv, "DATA_DIR", d)
+    at = _run("pages/movie_night.py")
+    at.multiselect[0].select("A0 (1990)").run()
+    assert not at.exception
+    assert len(at.dataframe) >= 1 and at.dataframe[0].value.iloc[0]["Title"].startswith("A")
+    at.selectbox[0].select("B0 (2000)").run()
+    assert not at.exception
+
+
+def test_movie_night_shows_error_when_all_sources_fail(tmp_path, monkeypatch):
+    import requests
+
+    from weekend_apps import movies as mv
+
+    st.cache_resource.clear()
+    monkeypatch.setattr(mv, "DATA_DIR", tmp_path / "none")
+    monkeypatch.setattr(requests, "get", lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError("x")))
+    at = AppTest.from_file(str(ROOT / "pages/movie_night.py"), default_timeout=TIMEOUT).run()
+    assert not at.exception and any("could not be downloaded" in e.value for e in at.error)
+
+
+def test_cache_cleared_after_movie_tests():
+    st.cache_resource.clear()
