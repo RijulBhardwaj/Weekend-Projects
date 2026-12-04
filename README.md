@@ -38,6 +38,16 @@
 
 </div>
 
+## Live app / Run locally
+
+The Scam Shield and Photo Studio projects are served from one Streamlit hub (`streamlit_app.py`).
+
+```bash
+pip install -r requirements.txt && streamlit run streamlit_app.py
+```
+
+To deploy: push to GitHub, then on [share.streamlit.io](https://share.streamlit.io) create an app with main file `streamlit_app.py` (Python 3.13).
+
 ## 📰 News
 
 - **2026-12-03**: Illustrated README: mascot, comic strip and badge grid.
