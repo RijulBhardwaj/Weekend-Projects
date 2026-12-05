@@ -16,4 +16,4 @@ This project originally planned a Bidirectional-LSTM image filter in TensorFlow/
 
 ## Run
 From the repository root: `pip install -r requirements.txt && streamlit run streamlit_app.py`, then open Photo Studio.
-Code: `weekend_apps/photo.py` (logic, plus programmatically generated sample images, no downloads), `pages/photo_studio.py` (UI), `tests/test_photo.py`.
+Code: `weekend_apps/photo.py` (logic, plus programmatically generated sample images, no downloads), `views/photo_studio.py` (UI), `tests/test_photo.py`.

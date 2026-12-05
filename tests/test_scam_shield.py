@@ -50,7 +50,9 @@ def test_explain_signs_and_highlight(trained):
 
 
 def test_red_flags():
-    kinds = {f["signal"] for f in ss.red_flags("URGENT: claim £500 at www.win-now.com or call 07700900123 today")}
+    kinds = {
+        f["signal"] for f in ss.red_flags("URGENT: claim £500 at www.win-now.com or call 07700900123 today")
+    }
     assert {"Link", "Phone number", "Money amount", "Prize / free-offer wording", "Urgency wording"} <= kinds
     assert ss.red_flags("see you at lunch") == []
 
@@ -58,6 +60,7 @@ def test_red_flags():
 def test_score_dataframe(trained):
     df = pd.DataFrame({"msg": ["Free entry! Text WIN to 80086 now", "lunch at 1?", None]})
     out = ss.score_dataframe(trained.model, df, "msg", 0.5)
-    assert list(out.columns) == ["msg", "spam_probability", "verdict"]
+    expected = {"msg", "spam_probability", "verdict", "model_probability", "rule_score", "signals"}
+    assert expected <= set(out.columns)
     assert out["verdict"].iloc[0] == "SPAM" and out["verdict"].iloc[1] == "LEGIT"
     assert np.isfinite(out["spam_probability"]).all() and len(out) == 3

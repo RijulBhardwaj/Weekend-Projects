@@ -1,8 +1,9 @@
-"""Movie Night: item-based KNN recommender on MovieLens ml-latest-small.
+"""Movie Night: hybrid (collaborative KNN + genre content) recommender on MovieLens ml-latest-small.
 
 Pure module, no Streamlit imports. The dataset is not committed (license); it is downloaded
 at runtime into ``data_cache/`` (gitignored).
 """
+
 from __future__ import annotations
 
 import io
@@ -14,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.sparse import csr_matrix
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data_cache" / "ml-latest-small"
@@ -29,8 +31,11 @@ class DatasetUnavailable(RuntimeError):
 
 
 def _validate(movies: pd.DataFrame, ratings: pd.DataFrame) -> None:
-    if len(ratings) != EXPECTED["ratings"] or len(movies) != EXPECTED["movies"] \
-            or ratings["userId"].nunique() != EXPECTED["users"]:
+    if (
+        len(ratings) != EXPECTED["ratings"]
+        or len(movies) != EXPECTED["movies"]
+        or ratings["userId"].nunique() != EXPECTED["users"]
+    ):
         raise ValueError("downloaded data does not match ml-latest-small row counts")
 
 
@@ -84,6 +89,9 @@ def release_year(title: str) -> float:
 
 
 # ------------------------------------------------------------------------- model
+DEFAULT_ALPHA = 0.2  # content weight in the hybrid; chosen by the offline evaluation (see README)
+
+
 @dataclass
 class Rec:
     movie_id: int
@@ -94,10 +102,27 @@ class Rec:
     because: str
 
 
-class MovieRecommender:
-    """Cosine item-item KNN over the user-mean-centered item x user rating matrix."""
+def _normalize(sim: np.ndarray) -> np.ndarray:
+    """Scale positive similarities so their 99th percentile is 1 (one scale for collaborative and content)."""
+    pos = sim[sim > 0]
+    if pos.size == 0:
+        return sim
+    return np.clip(sim / np.quantile(pos, 0.99), 0.0, 1.0)
 
-    def __init__(self, movies: pd.DataFrame, ratings: pd.DataFrame, min_ratings: int = 20, n_neighbors: int = 200):
+
+class MovieRecommender:
+    """Hybrid item-item recommender.
+
+    * collaborative: cosine KNN over the user-mean-centered item x user rating matrix;
+    * content: cosine over TF-IDF of genre tokens;
+    * ``alpha`` blends them (0 = collaborative only, 1 = content only);
+    * cold start: ``from_genres`` ranks by Bayesian-average rating when the user has no favourites yet;
+    * ``diversity`` re-ranks with MMR so the list is not ten near-duplicates.
+    """
+
+    def __init__(
+        self, movies: pd.DataFrame, ratings: pd.DataFrame, min_ratings: int = 20, n_neighbors: int = 200
+    ):
         counts = ratings.groupby("movieId").size()
         keep = counts[counts >= min_ratings].index
         r = ratings[ratings["movieId"].isin(keep)].copy()
@@ -108,15 +133,34 @@ class MovieRecommender:
         self._row = {m: i for i, m in enumerate(self.item_ids)}
         rows = r["movieId"].map(self._row).to_numpy()
         cols = np.searchsorted(users, r["userId"].to_numpy())
-        self.matrix = csr_matrix((r["centered"].to_numpy(), (rows, cols)), shape=(len(self.item_ids), len(users)))
+        self.matrix = csr_matrix(
+            (r["centered"].to_numpy(), (rows, cols)), shape=(len(self.item_ids), len(users))
+        )
         self.counts = counts.loc[self.item_ids]
+        self.mean_rating = r.groupby("movieId")["rating"].mean().loc[self.item_ids]
+        self.global_mean = float(r["rating"].mean())
+        self.n_users = int(ratings["userId"].nunique())
         info = movies.set_index("movieId").loc[self.item_ids]
         self.info = info.assign(year=info["title"].map(release_year))
-        k = min(n_neighbors, len(self.item_ids))
+        n = len(self.item_ids)
+        k = min(n_neighbors, n)
         self.nn = NearestNeighbors(n_neighbors=k, metric="cosine", algorithm="brute").fit(self.matrix)
         dist, idx = self.nn.kneighbors(self.matrix)
-        self._sim = 1.0 - dist   # (items, k) cosine similarities, self included
-        self._idx = idx
+        collab = np.zeros((n, n), dtype=np.float32)
+        np.put_along_axis(collab, idx, np.clip(1.0 - dist, 0.0, None).astype(np.float32), axis=1)
+        np.fill_diagonal(collab, 0.0)
+        # content: genre TF-IDF (rare genres weigh more), cosine similarity
+        tf = TfidfVectorizer(
+            tokenizer=lambda g: [x for x in g.split("|") if x != "(no genres listed)"],
+            lowercase=False,
+            token_pattern=None,
+        )
+        g = tf.fit_transform(self.info["genres"])
+        content = (g @ g.T).toarray().astype(np.float32)
+        np.fill_diagonal(content, 0.0)
+        self._content_raw = content
+        self._collab = _normalize(collab)
+        self._content = _normalize(content)
         self.min_ratings = min_ratings
 
     # lookup
@@ -141,42 +185,139 @@ class MovieRecommender:
             return False
         return True
 
-    def similar(self, title: str, k: int = 10, genres=None, year_range=None) -> list[Rec]:
-        return self.recommend([title], k, genres, year_range)
+    def similar(self, title: str, k: int = 10, genres=None, year_range=None, alpha: float = 0.0) -> list[Rec]:
+        return self.recommend([title], k, genres, year_range, alpha=alpha)
 
-    def recommend(self, liked_titles, k: int = 10, genres=None, year_range=None) -> list[Rec]:
-        """Top-k unseen movies. Score = summed similarity to liked movies / number of liked movies."""
-        liked = [self.movie_id(t) for t in liked_titles]
-        liked_set = set(liked)
-        total: dict[int, float] = {}
-        best: dict[int, tuple[float, int]] = {}
-        for mid in liked:
-            row = self._row[mid]
-            for j, s in zip(self._idx[row], self._sim[row]):
-                cand = int(self.item_ids[j])
-                if cand in liked_set or s <= 0:
-                    continue
-                total[cand] = total.get(cand, 0.0) + float(s)
-                if cand not in best or s > best[cand][0]:
-                    best[cand] = (float(s), mid)
-        ranked = sorted(total, key=total.get, reverse=True)
-        out = []
-        for cand in ranked:
-            if not self._passes(cand, genres, year_range):
-                continue
-            row = self.info.loc[cand]
-            out.append(Rec(cand, row["title"], row["genres"], row["year"], total[cand] / len(liked),
-                           self.info.loc[best[cand][1], "title"]))
-            if len(out) == k:
+    def rank(
+        self,
+        liked_ids,
+        k: int = 10,
+        genres=None,
+        year_range=None,
+        alpha: float = 0.0,
+        diversity: float = 0.0,
+        exclude=None,
+    ) -> list[tuple[int, float, int]]:
+        """Top-k (movie_id, score, because_movie_id). Score = mean blended similarity to the liked movies.
+
+        ``exclude`` are extra movie ids never to recommend (e.g. everything the user has already rated).
+        """
+        alpha = float(np.clip(alpha, 0.0, 1.0))
+        rows = [self._row[m] for m in liked_ids]
+        sim = (1.0 - alpha) * self._collab[rows] + alpha * self._content[rows]  # (liked, items)
+        score = sim.mean(axis=0)
+        blocked = set(liked_ids) | set(exclude or ())
+        for mid in blocked:
+            if mid in self._row:
+                score[self._row[mid]] = 0.0
+        limit = max(100, 10 * k) if diversity > 0 else k
+        pool = []
+        for j in np.argsort(-score):  # lazy: stop as soon as enough candidates pass the filters
+            if score[j] <= 0 or len(pool) >= limit:
                 break
+            if not (genres or year_range) or self._passes(int(self.item_ids[j]), genres, year_range):
+                pool.append(int(j))
+        chosen = self._mmr(pool, score, k, diversity) if diversity > 0 and pool else pool[:k]
+        return [
+            (int(self.item_ids[j]), float(score[j]), int(liked_ids[int(np.argmax(sim[:, j]))]))
+            for j in chosen
+        ]
+
+    def _mmr(self, pool, score, k, lam) -> list[int]:
+        """Maximal marginal relevance: balance score against genre similarity to what is already chosen."""
+        top = max(float(score[pool[0]]), 1e-9)
+        chosen: list[int] = []
+        rest = list(pool)
+        while rest and len(chosen) < k:
+
+            def value(j):
+                redundancy = max((self._content_raw[j, c] for c in chosen), default=0.0)
+                return (1.0 - lam) * score[j] / top - lam * float(redundancy)
+
+            best = max(rest, key=value)
+            chosen.append(best)
+            rest.remove(best)
+        return chosen
+
+    def recommend(
+        self,
+        liked_titles,
+        k: int = 10,
+        genres=None,
+        year_range=None,
+        alpha: float = 0.0,
+        diversity: float = 0.0,
+        exclude=None,
+    ) -> list[Rec]:
+        """Top-k unseen movies for a set of liked titles (see ``rank``)."""
+        liked = [self.movie_id(t) for t in liked_titles]
+        out = []
+        for mid, sc, why in self.rank(liked, k, genres, year_range, alpha, diversity, exclude):
+            row = self.info.loc[mid]
+            out.append(Rec(mid, row["title"], row["genres"], row["year"], sc, self.info.loc[why, "title"]))
         return out
+
+    def from_genres(self, genres, k: int = 10, year_range=None, min_votes: int = 50) -> list[Rec]:
+        """Cold start (no favourites yet): best-rated popular movies in the chosen genres.
+
+        Ranked by number of chosen genres matched, then Bayesian-average rating
+        ``(v*R + m*C) / (v + m)`` so a film with 20 five-star votes cannot beat a proven classic.
+        """
+        wanted = set(genres)
+        if not wanted:
+            return []
+        v = self.counts.astype(float)
+        wr = (v * self.mean_rating + min_votes * self.global_mean) / (v + min_votes)
+        rows = []
+        for mid in self.item_ids:
+            gs = set(self.info.at[mid, "genres"].split("|"))
+            hit = len(gs & wanted)
+            if hit and self._passes(int(mid), None, year_range):
+                rows.append((hit, float(wr.loc[mid]), int(mid)))
+        rows.sort(reverse=True)
+        label = ", ".join(sorted(wanted))
+        return [
+            Rec(
+                m,
+                self.info.at[m, "title"],
+                self.info.at[m, "genres"],
+                self.info.at[m, "year"],
+                w,
+                f"Popular and well rated in {label}",
+            )
+            for _, w, m in rows[:k]
+        ]
+
+    def list_metrics(self, recs: list[Rec]) -> dict:
+        """Beyond-accuracy qualities of a recommendation list.
+
+        diversity: mean pairwise genre dissimilarity (0 = identical genres, 1 = nothing shared).
+        novelty: mean -log2(share of users who rated the movie); higher = less mainstream.
+        """
+        if not recs:
+            return {"diversity": 0.0, "novelty": 0.0, "genres_covered": 0}
+        rows = [self._row[r.movie_id] for r in recs]
+        sub = self._content_raw[np.ix_(rows, rows)]
+        n = len(rows)
+        diversity = float(1.0 - (sub.sum() / (n * (n - 1)))) if n > 1 else 0.0
+        pop = self.counts.loc[[r.movie_id for r in recs]].to_numpy() / self.n_users
+        covered = {g for r in recs for g in r.genres.split("|")}
+        return {
+            "diversity": diversity,
+            "novelty": float(np.mean(-np.log2(pop))),
+            "genres_covered": len(covered),
+        }
 
 
 def rec_table(recs: list[Rec]) -> pd.DataFrame:
-    return pd.DataFrame({
-        "Title": [r.title for r in recs], "Score": [round(r.score, 3) for r in recs],
-        "Because you liked": [r.because for r in recs], "Genres": [r.genres.replace("|", ", ") for r in recs],
-    })
+    return pd.DataFrame(
+        {
+            "Title": [r.title for r in recs],
+            "Score": [round(r.score, 3) for r in recs],
+            "Because you liked": [r.because for r in recs],
+            "Genres": [r.genres.replace("|", ", ") for r in recs],
+        }
+    )
 
 
 # --------------------------------------------------------------------------- EDA

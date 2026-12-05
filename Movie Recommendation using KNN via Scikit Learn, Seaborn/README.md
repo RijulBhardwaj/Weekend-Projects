@@ -18,4 +18,4 @@ Limitations: a small, old, self-selected dataset; no cold start for movies under
 ## Run
 From the repository root: `pip install -r requirements.txt && streamlit run streamlit_app.py`, then open Movie Night.
 CLI: `python "Movie Recommendation using KNN via Scikit Learn, Seaborn/main.py" "Toy Story (1995)" -k 10`.
-Code: `weekend_apps/movies.py`, `pages/movie_night.py`, `tests/test_movies.py`.
+Code: `weekend_apps/movies.py`, `views/movie_night.py`, `tests/test_movies.py`.

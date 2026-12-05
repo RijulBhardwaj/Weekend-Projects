@@ -2,6 +2,7 @@
 
 Pure module, no Streamlit imports. Data: UCI SMS Spam Collection (``Spam_Detection/sms_spam.csv``).
 """
+
 from __future__ import annotations
 
 import html
@@ -23,7 +24,10 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 
+from weekend_apps import scam_signals as sig
+
 DATA_PATH = Path(__file__).resolve().parent.parent / "Spam_Detection" / "sms_spam.csv"
+MODERN_PATH = Path(__file__).resolve().parent / "data" / "modern_scams_eval.csv"
 RANDOM_STATE = 42
 TEST_SIZE = 0.2
 
@@ -44,8 +48,9 @@ class SpamModel:
 
     def __init__(self, C: float = 20.0):
         self.word = TfidfVectorizer(ngram_range=(1, 2), lowercase=True, sublinear_tf=True, min_df=1)
-        self.char = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), lowercase=True,
-                                    sublinear_tf=True, min_df=2)
+        self.char = TfidfVectorizer(
+            analyzer="char_wb", ngram_range=(2, 5), lowercase=True, sublinear_tf=True, min_df=2
+        )
         self.clf = LogisticRegression(C=C, max_iter=2000, class_weight="balanced")
 
     def _features(self, texts, fit: bool = False):
@@ -55,7 +60,7 @@ class SpamModel:
             w, c = self.word.transform(texts), self.char.transform(texts)
         return hstack([w, c]).tocsr()
 
-    def fit(self, texts, y) -> "SpamModel":
+    def fit(self, texts, y) -> SpamModel:
         self.clf.fit(self._features(list(texts), fit=True), np.asarray(y))
         return self
 
@@ -105,7 +110,10 @@ def metrics_at(y_true, p, threshold: float = 0.5) -> dict:
     prec, rec, f1, _ = precision_recall_fscore_support(y_true, pred, average="binary", zero_division=0)
     tn, fp, fn, tp = confusion_matrix(y_true, pred, labels=[0, 1]).ravel()
     return {
-        "threshold": threshold, "precision": float(prec), "recall": float(rec), "f1": float(f1),
+        "threshold": threshold,
+        "precision": float(prec),
+        "recall": float(rec),
+        "f1": float(f1),
         "accuracy": float(accuracy_score(y_true, pred)),
         "confusion": [[int(tn), int(fp)], [int(fn), int(tp)]],
     }
@@ -113,16 +121,47 @@ def metrics_at(y_true, p, threshold: float = 0.5) -> dict:
 
 def pr_curve(y_true, p) -> dict:
     prec, rec, thr = precision_recall_curve(y_true, p)
-    return {"precision": prec, "recall": rec, "thresholds": thr,
-            "average_precision": float(average_precision_score(y_true, p))}
+    return {
+        "precision": prec,
+        "recall": rec,
+        "thresholds": thr,
+        "average_precision": float(average_precision_score(y_true, p)),
+    }
 
 
 # ------------------------------------------------------------------- rule signals
 URL_RE = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+\.(?:com|net|org|co\.uk|info|biz|ly|tk|xyz)\b\S*", re.I)
 PHONE_RE = re.compile(r"(?<!\d)(?:\+?\d[\d \-]{7,}\d)(?!\d)")
-MONEY_RE = re.compile(r"[£$€]\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:pounds|gbp|usd|dollars|p\b)", re.I)
-PRIZE_WORDS = ("win", "won", "winner", "prize", "free", "claim", "cash", "congratulations", "reward", "bonus", "guaranteed")
-URGENT_WORDS = ("urgent", "immediately", "now", "today", "expires", "expire", "last chance", "asap", "hurry", "final", "act now")
+MONEY_RE = re.compile(
+    r"[£$€₹]\s?\d[\d,]*(?:\.\d+)?|\b(?:rs\.?|inr)\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:pounds|gbp|usd|dollars|rupees|p\b)",
+    re.I,
+)
+PRIZE_WORDS = (
+    "win",
+    "won",
+    "winner",
+    "prize",
+    "free",
+    "claim",
+    "cash",
+    "congratulations",
+    "reward",
+    "bonus",
+    "guaranteed",
+)
+URGENT_WORDS = (
+    "urgent",
+    "immediately",
+    "now",
+    "today",
+    "expires",
+    "expire",
+    "last chance",
+    "asap",
+    "hurry",
+    "final",
+    "act now",
+)
 
 
 def _find_words(text: str, words) -> list[str]:
@@ -165,7 +204,9 @@ def highlight_html(text: str, contributions: list[tuple[str, float]]) -> str:
     for s, e, positive in spans:
         out.append(html.escape(text[pos:s]))
         color = "#fecaca" if positive else "#bbf7d0"
-        out.append(f'<mark style="background:{color};padding:0 2px;border-radius:3px">{html.escape(text[s:e])}</mark>')
+        out.append(
+            f'<mark style="background:{color};padding:0 2px;border-radius:3px">{html.escape(text[s:e])}</mark>'
+        )
         pos = e
     out.append(html.escape(text[pos:]))
     return "".join(out)
@@ -175,10 +216,36 @@ def verdict(prob: float, threshold: float = 0.5) -> str:
     return "SPAM" if prob >= threshold else "LEGIT"
 
 
-def score_dataframe(model: SpamModel, df: pd.DataFrame, text_col: str, threshold: float = 0.5) -> pd.DataFrame:
-    """Add ``spam_probability`` and ``verdict`` columns to a copy of ``df``."""
+def score_dataframe(
+    model: SpamModel, df: pd.DataFrame, text_col: str, threshold: float = 0.5
+) -> pd.DataFrame:
+    """Add ``spam_probability`` (model + rules), its parts, and ``verdict`` columns to a copy of ``df``."""
     out = df.copy()
     texts = out[text_col].fillna("").astype(str)
-    out["spam_probability"] = model.predict_proba(texts).round(4)
+    p_model = model.predict_proba(texts)
+    rules = [sig.rule_score(t) for t in texts]
+    out["model_probability"] = np.round(p_model, 4)
+    out["rule_score"] = [r.score for r in rules]
+    out["signals"] = ["; ".join(s.name for s in r.signals) for r in rules]
+    out["spam_probability"] = np.round(sig.combined_probability(p_model, texts), 4)
     out["verdict"] = np.where(out["spam_probability"] >= threshold, "SPAM", "LEGIT")
     return out
+
+
+def load_modern(path: Path | str = MODERN_PATH) -> pd.DataFrame:
+    """Hand-written set of modern (India-focused, English/Hinglish/Hindi) scams and legit notices."""
+    df = pd.read_csv(path)
+    return df.dropna().reset_index(drop=True)
+
+
+def modern_comparison(model: SpamModel, df: pd.DataFrame | None = None, threshold: float = 0.5) -> dict:
+    """Metrics of model-only vs rules-only vs combined on the modern set. Keys: model, rules, combined."""
+    df = load_modern() if df is None else df
+    texts = df["text"].tolist()
+    p_model = model.predict_proba(texts)
+    p_rules = np.array([sig.rule_score(t).score for t in texts])
+    p_comb = np.array(sig.combined_probability(p_model, texts))
+    return {
+        name: metrics_at(df["label"].to_numpy(), p, threshold)
+        for name, p in (("model", p_model), ("rules", p_rules), ("combined", p_comb))
+    } | {"n": len(df)}

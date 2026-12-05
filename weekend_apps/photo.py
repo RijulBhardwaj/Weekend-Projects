@@ -2,6 +2,7 @@
 
 All images are RGB uint8 numpy arrays (H, W, 3).
 """
+
 from __future__ import annotations
 
 import io
@@ -72,8 +73,13 @@ def sharpen(img: np.ndarray, amount: float = 0.8) -> np.ndarray:
     return cv2.addWeighted(img, 1 + amount, blur, -amount, 0)
 
 
-def auto_enhance(img: np.ndarray, wb: bool = True, clahe_clip: float = 2.0,
-                 denoise_strength: float = 4.0, sharpen_amount: float = 0.8) -> np.ndarray:
+def auto_enhance(
+    img: np.ndarray,
+    wb: bool = True,
+    clahe_clip: float = 2.0,
+    denoise_strength: float = 4.0,
+    sharpen_amount: float = 0.8,
+) -> np.ndarray:
     out = img
     if wb:
         out = white_balance(out)
@@ -88,7 +94,9 @@ def order_points(pts: np.ndarray) -> np.ndarray:
     """Order 4 points as top-left, top-right, bottom-right, bottom-left."""
     pts = np.asarray(pts, dtype=np.float32).reshape(4, 2)
     s, d = pts.sum(axis=1), np.diff(pts, axis=1).ravel()
-    return np.array([pts[np.argmin(s)], pts[np.argmin(d)], pts[np.argmax(s)], pts[np.argmax(d)]], dtype=np.float32)
+    return np.array(
+        [pts[np.argmin(s)], pts[np.argmin(d)], pts[np.argmax(s)], pts[np.argmax(d)]], dtype=np.float32
+    )
 
 
 def find_document_contour(img: np.ndarray, min_area_frac: float = 0.15) -> np.ndarray | None:
@@ -137,12 +145,15 @@ def binarize(img: np.ndarray, block: int = 31, c: int = 12) -> np.ndarray:
     """Adaptive threshold -> clean black-on-white scan (returned as RGB)."""
     gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
     block = max(3, block | 1)
-    bw = cv2.adaptiveThreshold(cv2.medianBlur(gray, 3), 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-                               cv2.THRESH_BINARY, block, c)
+    bw = cv2.adaptiveThreshold(
+        cv2.medianBlur(gray, 3), 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, block, c
+    )
     return cv2.cvtColor(bw, cv2.COLOR_GRAY2RGB)
 
 
-def scan_document(img: np.ndarray, block: int = 31, c: int = 12) -> tuple[np.ndarray, bool, np.ndarray | None]:
+def scan_document(
+    img: np.ndarray, block: int = 31, c: int = 12
+) -> tuple[np.ndarray, bool, np.ndarray | None]:
     """Detect page -> perspective warp -> adaptive threshold.
 
     Returns (scan, found, quad). If no page contour is found, the whole image is thresholded
@@ -156,7 +167,9 @@ def scan_document(img: np.ndarray, block: int = 31, c: int = 12) -> tuple[np.nda
 
 def draw_quad(img: np.ndarray, quad: np.ndarray) -> np.ndarray:
     out = img.copy()
-    cv2.polylines(out, [quad.astype(np.int32).reshape(-1, 1, 2)], True, (0, 200, 0), max(2, img.shape[1] // 200))
+    cv2.polylines(
+        out, [quad.astype(np.int32).reshape(-1, 1, 2)], True, (0, 200, 0), max(2, img.shape[1] // 200)
+    )
     return out
 
 
@@ -227,6 +240,56 @@ def apply_filter(img: np.ndarray, name: str, intensity: float = 1.0) -> np.ndarr
     return _blend(img, FILTERS[name](img), intensity)
 
 
+# ------------------------------------------------------------ background removal
+def foreground_mask(
+    img: np.ndarray, margin: float = 0.06, iters: int = 5, work_side: int = 480
+) -> np.ndarray:
+    """GrabCut foreground mask (uint8 0/255, same size as ``img``).
+
+    Assumes the subject is roughly centred: everything within ``margin`` of the border starts as sure
+    background and the rest as probable foreground. Works best on a subject against a plain backdrop.
+    Runs on a downscaled copy for speed, then the mask is resized back.
+    """
+    h, w = img.shape[:2]
+    s = min(1.0, work_side / max(h, w))
+    small = cv2.resize(img, (max(8, int(w * s)), max(8, int(h * s))), interpolation=cv2.INTER_AREA)
+    sh, sw = small.shape[:2]
+    mx, my = max(1, int(sw * margin)), max(1, int(sh * margin))
+    mask = np.full((sh, sw), cv2.GC_BGD, np.uint8)
+    mask[my : sh - my, mx : sw - mx] = cv2.GC_PR_FGD
+    bgd, fgd = np.zeros((1, 65), np.float64), np.zeros((1, 65), np.float64)
+    cv2.setRNGSeed(0)
+    cv2.grabCut(cv2.cvtColor(small, cv2.COLOR_RGB2BGR), mask, None, bgd, fgd, iters, cv2.GC_INIT_WITH_MASK)
+    fg = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD), 255, 0).astype(np.uint8)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    return cv2.resize(fg, (w, h), interpolation=cv2.INTER_LINEAR)
+
+
+def remove_background(
+    img: np.ndarray, background=(255, 255, 255), feather: int = 3, **kw
+) -> tuple[np.ndarray, np.ndarray]:
+    """Replace the background with a flat colour. Returns (result RGB, mask 0..255)."""
+    mask = foreground_mask(img, **kw)
+    if feather > 0:
+        mask = cv2.GaussianBlur(mask, (0, 0), feather)
+    a = (mask.astype(np.float32) / 255.0)[:, :, None]
+    bg = np.empty_like(img)
+    bg[:] = np.array(background, np.uint8)
+    out = img.astype(np.float32) * a + bg.astype(np.float32) * (1 - a)
+    return out.astype(np.uint8), mask
+
+
+def sample_subject_photo() -> np.ndarray:
+    """Synthetic 'product shot': a red mug-like subject on a plain teal backdrop with light noise."""
+    h, w = 360, 480
+    img = np.full((h, w, 3), (40, 120, 130), np.uint8)
+    cv2.ellipse(img, (240, 190), (95, 110), 0, 0, 360, (200, 40, 50), -1)
+    cv2.ellipse(img, (350, 190), (35, 50), 0, -90, 90, (200, 40, 50), 18)
+    cv2.circle(img, (210, 150), 20, (250, 220, 220), -1)
+    img = img.astype(np.float32) + np.random.default_rng(2).normal(0, 4, img.shape)
+    return np.clip(img, 0, 255).astype(np.uint8)
+
+
 # ----------------------------------------------------- programmatic sample images
 def sample_dull_photo(seed: int = 0) -> np.ndarray:
     """Synthetic low-contrast, colour-cast, noisy 'phone photo' (sky, hills, sun, house)."""
@@ -236,13 +299,17 @@ def sample_dull_photo(seed: int = 0) -> np.ndarray:
         t = y / h
         img[y] = (np.array([90, 150, 235]) * (1 - t) + np.array([200, 225, 250]) * t).astype(np.uint8)
     cv2.circle(img, (440, 70), 35, (255, 235, 120), -1)
-    cv2.fillPoly(img, [np.array([[0, 250], [150, 170], [320, 250], [450, 190], [540, 240], [540, 360], [0, 360]])], (40, 140, 60))
+    cv2.fillPoly(
+        img,
+        [np.array([[0, 250], [150, 170], [320, 250], [450, 190], [540, 240], [540, 360], [0, 360]])],
+        (40, 140, 60),
+    )
     cv2.rectangle(img, (180, 230), (300, 310), (180, 70, 50), -1)
     cv2.fillPoly(img, [np.array([[170, 232], [240, 180], [310, 232]])], (110, 40, 30))
     cv2.rectangle(img, (225, 265), (255, 310), (240, 220, 160), -1)
     f = img.astype(np.float32)
-    f = 110 + (f - 128) * 0.45                      # flatten contrast
-    f *= np.array([1.12, 1.0, 0.82], np.float32)    # warm colour cast
+    f = 110 + (f - 128) * 0.45  # flatten contrast
+    f *= np.array([1.12, 1.0, 0.82], np.float32)  # warm colour cast
     f += np.random.default_rng(seed).normal(0, 6, f.shape)  # sensor noise
     return np.clip(f, 0, 255).astype(np.uint8)
 
@@ -251,8 +318,13 @@ def sample_document_photo() -> np.ndarray:
     """Synthetic phone photo of a receipt/note on a dark desk: rotated page, perspective, shading."""
     page = np.full((560, 400, 3), 238, np.uint8)
     cv2.putText(page, "CORNER CAFE", (60, 60), cv2.FONT_HERSHEY_DUPLEX, 1.0, (30, 30, 30), 2, cv2.LINE_AA)
-    items = [("Flat white", "3.80"), ("Croissant", "2.90"), ("Orange juice", "3.50"),
-             ("Banana bread", "3.20"), ("Espresso", "2.60")]
+    items = [
+        ("Flat white", "3.80"),
+        ("Croissant", "2.90"),
+        ("Orange juice", "3.50"),
+        ("Banana bread", "3.20"),
+        ("Espresso", "2.60"),
+    ]
     for i, (name, price) in enumerate(items):
         y = 130 + i * 50
         cv2.putText(page, name, (30, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (40, 40, 40), 1, cv2.LINE_AA)
@@ -269,10 +341,14 @@ def sample_document_photo() -> np.ndarray:
     m = cv2.getPerspectiveTransform(src, dst)
     warped = cv2.warpPerspective(page, m, (w, h))
     mask = cv2.warpPerspective(np.full(page.shape[:2], 255, np.uint8), m, (w, h))
-    shade = np.tile(np.linspace(1.1, 0.7, w, dtype=np.float32), (h, 1))[:, :, None]   # uneven lighting
+    shade = np.tile(np.linspace(1.1, 0.7, w, dtype=np.float32), (h, 1))[:, :, None]  # uneven lighting
     warped = np.clip(warped.astype(np.float32) * shade, 0, 255).astype(np.uint8)
     out = np.where(mask[:, :, None] > 0, warped, desk)
     return out.astype(np.uint8)
 
 
-SAMPLES = {"Dull landscape photo": sample_dull_photo, "Receipt on a desk": sample_document_photo}
+SAMPLES = {
+    "Dull landscape photo": sample_dull_photo,
+    "Receipt on a desk": sample_document_photo,
+    "Product on a plain backdrop": sample_subject_photo,
+}

@@ -40,7 +40,7 @@ def test_document_scan_finds_page_and_makes_bw():
     assert quad is not None and quad.shape == (4, 2)
     scan, found, _ = ph.scan_document(doc)
     assert found and set(np.unique(scan)) <= {0, 255}
-    assert scan.mean() > 180            # mostly white paper
+    assert scan.mean() > 180  # mostly white paper
     assert scan.shape[0] > scan.shape[1]  # portrait receipt, flattened
 
 
@@ -57,3 +57,14 @@ def test_filters_and_intensity(name):
     assert full.shape == img.shape and full.dtype == np.uint8
     assert np.array_equal(ph.apply_filter(img, name, 0.0), img)
     assert not np.array_equal(full, img)
+
+
+def test_remove_background_isolates_centred_subject():
+    img = ph.sample_subject_photo()
+    out, mask = ph.remove_background(img, (255, 255, 255))
+    assert out.shape == img.shape and mask.shape == img.shape[:2]
+    assert (mask[:15, :15] < 10).all()  # corner is background
+    assert (mask[180:200, 230:250] > 245).all()  # subject centre kept
+    assert (out[:10, :10] > 245).all()  # corner painted white
+    red, _ = ph.remove_background(img, (255, 0, 0))
+    assert red[2, 2].tolist() == [255, 0, 0]

@@ -1,4 +1,5 @@
 """Photo Studio page (thin UI over weekend_apps.photo)."""
+
 import sys
 from pathlib import Path
 
@@ -9,8 +10,10 @@ import streamlit as st  # noqa: E402
 from weekend_apps import photo as ph  # noqa: E402
 
 st.title("Photo Studio")
-st.caption("Fix dull phone photos, turn a snapshot of a receipt into a clean scan, or add an artistic look. "
-           "Classical OpenCV processing, runs entirely on the server, nothing is stored.")
+st.caption(
+    "Fix dull phone photos, turn a snapshot of a receipt into a clean scan, or add an artistic look. "
+    "Classical OpenCV processing, runs entirely on the server, nothing is stored."
+)
 
 
 def get_image():
@@ -32,7 +35,9 @@ def show(before, after, name, label):
 
 
 img, name = get_image()
-tab_enh, tab_scan, tab_art = st.tabs(["Auto-enhance", "Document scan", "Artistic filters"])
+tab_enh, tab_scan, tab_art, tab_bg = st.tabs(
+    ["Auto-enhance", "Document scan", "Artistic filters", "Remove background"]
+)
 
 with tab_enh:
     c = st.columns(4)
@@ -53,8 +58,10 @@ with tab_scan:
     if found:
         st.success("Page outline detected and straightened.")
     else:
-        st.warning("No page outline found, so the whole image was thresholded instead. "
-                   "Try a photo where the page sits on a contrasting surface.")
+        st.warning(
+            "No page outline found, so the whole image was thresholded instead. "
+            "Try a photo where the page sits on a contrasting surface."
+        )
     show(ph.draw_quad(img, quad) if found else img, scan, name, "scan")
 
 with tab_art:
@@ -63,3 +70,16 @@ with tab_art:
     with st.spinner("Applying..."):
         out = ph.apply_filter(img, f, amount)
     show(img, out, name, f.lower().replace(" ", "_"))
+
+with tab_bg:
+    st.write(
+        "Cuts out a centred subject (GrabCut, classical OpenCV, no download) and puts it on a flat colour. "
+        "Works best on a product or object against a plain backdrop; busy scenes will need a neural model."
+    )
+    c = st.columns(2)
+    colour = c[0].color_picker("New background", "#FFFFFF")
+    margin = c[1].slider("Border treated as background (%)", 2, 20, 6, 1) / 100
+    rgb = tuple(int(colour[i : i + 2], 16) for i in (1, 3, 5))
+    with st.spinner("Cutting out the subject..."):
+        out, _ = ph.remove_background(img, rgb, margin=margin)
+    show(img, out, name, "no_background")
