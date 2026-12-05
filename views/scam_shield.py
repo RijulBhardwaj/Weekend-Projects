@@ -20,8 +20,13 @@ EXAMPLES = {
     "Bank KYC threat (India)": "Dear customer, your SBI account will be blocked today. Update your PAN and KYC at http://sbi-kyc-update.xyz",
     "Hinglish OTP scam": "Aapka account block ho jayega. Apna OTP batao taaki KYC verify ho sake, abhi turant.",
     "Genuine delivery update": "Your Swiggy order #48291 is on the way and will arrive in 20 minutes. Track it in the app.",
+    "Genuine bank debit alert": "Rs 3,480.00 spent on HDFC Bank Card XX7713 at AMAZON PAY on 04-Dec-26. Avl Lmt Rs 1,12,000. If not you, report in NetBanking or the app.",
+    "Genuine bank OTP": "OTP for txn of INR 2,199.00 at FLIPKART on Axis Bank Card XX9031 is 559021. Valid 5 mins. Do not share with anyone, including bank staff.",
     "Delivery phishing": "Your parcel is held. Pay the 1.99 fee today at http://dhl-redeliver.info or it will be returned. Call 07700900123",
 }
+
+
+SENDERS = {"Genuine bank debit alert": "AX-HDFCBK-S", "Genuine bank OTP": "AD-AXISBK-T"}
 
 
 @st.cache_resource(show_spinner="Training the model on the UCI SMS Spam Collection...")
@@ -45,7 +50,12 @@ with tab_one:
     if st.session_state.get("_ex_choice") != choice:
         st.session_state["_ex_choice"] = choice
         st.session_state["msg_text"] = EXAMPLES[choice]
+        st.session_state["sender_text"] = SENDERS.get(choice, "")
     text = st.text_area("Message", key="msg_text", height=110)
+    sender = st.text_input("Sender (optional)", key="sender_text", placeholder="e.g. AX-HDFCBK-S or +919876543210",
+                           help="The name or number the SMS came from. Banks and couriers send from registered "
+                                "headers like AX-HDFCBK-S; scammers usually use ordinary phone numbers. "
+                                "A header is weak evidence on its own (it can be imitated).")
     threshold = st.slider(
         "Spam threshold",
         0.05,
@@ -56,8 +66,8 @@ with tab_one:
     )
     if text.strip():
         p_model = float(trained.model.predict_proba([text])[0])
-        rv = sg.rule_score(text)
-        prob = sg.combined_probability([p_model], [text])[0]
+        rv = sg.rule_score(text, sender)
+        prob = sg.combined_probability([p_model], [text], [sender])[0]
         v = ss.verdict(prob, threshold)
         c1, c2, c3 = st.columns(3)
         c1.metric("Scam risk (model + rules)", f"{prob:.1%}")
@@ -75,6 +85,13 @@ with tab_one:
                 "This message is mostly non-English script. The word model was trained on English only, "
                 "so rely on the rule checks below."
             )
+        if rv.legit is not None and rv.legit.likely:
+            st.success("Looks like a genuine transactional notice: " + "; ".join(rv.legit.reasons)
+                       + ". The model score was reduced, and weak scam patterns ignored.")
+        elif rv.legit is not None and rv.legit.points >= 2 and rv.legit.blocked_by:
+            st.info("Some genuine-notice signs, but not trusted because it " + " and ".join(rv.legit.blocked_by) + ".")
+        if sender and not sg.sender_info(sender).dlt:
+            st.caption(f"Sender: {sg.sender_info(sender).note}.")
         if rv.signals:
             st.markdown("**Scam patterns found**")
             st.table(
@@ -145,7 +162,9 @@ with tab_batch:
             0,
         )
         col = st.selectbox("Text column", list(source.columns), index=default)
-        scored = ss.score_dataframe(trained.model, source, col, b_threshold)
+        scol = st.selectbox("Sender column (optional)", ["(none)", *source.columns],
+                            index=next((i + 1 for i, c in enumerate(source.columns) if str(c).lower() in ("sender", "from", "header")), 0))
+        scored = ss.score_dataframe(trained.model, source, col, b_threshold, None if scol == "(none)" else scol)
         st.metric("Flagged as spam", f"{(scored['verdict'] == 'SPAM').sum()} of {len(scored)}")
         st.dataframe(scored, width="stretch")
         st.download_button(

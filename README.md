@@ -74,6 +74,20 @@ and URL heuristics. Final risk = max(rule score, damped model probability).
 | UCI SMS held-out 1,115 messages | word model only (before) | 1.000 | 0.960 | |
 | same | model + rules (after) | 0.993 | 0.953 | |
 
+Frozen held-out set (`weekend_apps/data/frozen_eval.csv`, 44 messages: 24 genuine bank / OTP / delivery / telecom / government
+notices with sender ids, 20 new scams; written before the genuine-notice logic, not used for tuning):
+
+| Scorer | Precision | Recall | F1 |
+|---|---|---|---|
+| word model only | 0.458 | 0.550 | 0.500 |
+| model + rules, before genuine-notice logic | 0.690 | 1.000 | 0.816 |
+| after, sender not given | 0.800 | 1.000 | 0.889 |
+| after, sender given | 1.000 | 1.000 | 1.000 |
+
+The set is small (n = 44) so a perfect score is indicative only. The tuning set after the change: precision 0.977, recall 1.000, F1 0.988.
+The optional sender field helps because banks and couriers use registered DLT headers (e.g. `AX-HDFCBK-S`) while scammers mostly use phone
+numbers; a header is weak evidence alone since it can be imitated.
+
 Caveat: the modern set was written by the developer alongside the rules and the model-damping factor was tuned on
 it, so the "after" row is optimistic; it is a regression guard, not an independent benchmark. A transformer was
 rejected for the 1 GB budget.

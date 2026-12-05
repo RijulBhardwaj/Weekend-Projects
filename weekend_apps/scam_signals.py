@@ -183,25 +183,122 @@ def text_signals(text: str) -> list[Signal]:
     return out
 
 
+# ------------------------------------------------------------ genuine transactional notices
+# TRAI DLT sender headers look like "AX-HDFCBK-S": 2-letter operator/circle prefix, a 3-6 char brand header and,
+# since 2025, a type suffix added by the operator (S service, T transactional, G government, P promotional).
+DLT_HEADER = re.compile(r"^[A-Z]{2}-[A-Z0-9]{3,8}(?:-([STPG]))?$")
+MASKED_ACCOUNT = re.compile(r"(?:\b(?:a/c|acct?|account|card|upi)\W{0,3}(?:no\.?\W{0,2})?)?\bX{1,}\d{3,4}\b|\bx{2,}\d{3,4}\b"
+                            r"|\*{2,}\d{3,4}\b", re.I)
+SAFETY_PHRASE = re.compile(r"(?:do not|don't|never)\W+share\b|never ask|not you\?|if not (?:done by )?you", re.I)
+TXN_VOCAB = re.compile(r"\b(?:debited|credited|avl\.? ?(?:bal|lmt|limit)|available (?:bal|limit)|balance|ref(?:erence)? ?no|"
+                       r"pnr|awb|consignment|dispatched|out for delivery|delivered|nav|sip|premium|appointment|"
+                       r"recharge(?:d)?|validity|shipped|order|received|status)\b", re.I)
+URGENT_DEMAND = re.compile(
+    r"\b(?:pay|click|verify|update|install|call|send|share)\b[^.]{0,60}\b(?:now|immediately|today|tonight|urgent\w*|within \d+)\b"
+    r"|\b(?:urgent\w*|immediately|act now|final notice)\b", re.I)
+
+
+def _is_official(host: str) -> bool:
+    reg = registered_domain(host)
+    return _is_trusted_gov(host) or any(reg in official for official in BRANDS.values())
+
+
+@dataclass
+class SenderInfo:
+    dlt: bool
+    suffix: str | None
+    note: str
+
+
+def sender_info(sender: str | None) -> SenderInfo:
+    """Interpret an SMS sender id. Only a *format* check: DLT headers can be imitated, so it is weak evidence."""
+    s = (sender or "").strip().upper()
+    if not s:
+        return SenderInfo(False, None, "no sender given")
+    m = DLT_HEADER.match(s)
+    if m:
+        suf = m.group(1)
+        if suf == "P":
+            return SenderInfo(True, "P", "registered header, promotional category")
+        return SenderInfo(True, suf, "DLT-style registered header" + (f" (-{suf})" if suf else ""))
+    if re.fullmatch(r"\+?\d[\d ]{8,13}", s):
+        return SenderInfo(False, None, "ordinary phone number: banks and couriers send alerts from registered headers")
+    return SenderInfo(False, None, "unrecognised sender format")
+
+
+@dataclass
+class LegitAssessment:
+    points: float
+    reasons: list[str]
+    blocked_by: list[str]
+
+    @property
+    def likely(self) -> bool:
+        return self.points >= 2 and not self.blocked_by
+
+
+def assess_transactional(text: str, sender: str | None = None, urls: list[UrlReport] | None = None) -> LegitAssessment:
+    """Evidence that a message is a genuine bank / OTP / delivery / telecom notice.
+
+    Needs two kinds of evidence AND no disqualifier (a suspicious link, or an urgent request to pay,
+    click, verify or call).
+    """
+    urls = analyze_urls(text) if urls is None else urls
+    pts, why, blocked = 0.0, [], []
+    si = sender_info(sender)
+    if si.dlt and si.suffix != "P":
+        pts += 1.0 if si.suffix else 0.5
+        why.append(si.note)
+    if MASKED_ACCOUNT.search(text):
+        pts += 1.0
+        why.append("masked account / card number (XX1234 style)")
+    if SAFETY_PHRASE.search(text) or HANDOVER.search(text):
+        pts += 1.0
+        why.append("'never share' safety wording or OTP hand-over to a delivery partner")
+    if TXN_VOCAB.search(text):
+        pts += 1.0
+        why.append("routine transaction wording (debited, balance, PNR, delivered...)")
+    if urls and all(_is_official(u.host) for u in urls):
+        pts += 1.0
+        why.append("every link points to an official brand or .gov.in domain")
+    if any(u.score > 0 for u in urls):
+        blocked.append("contains a suspicious link")
+    if URGENT_DEMAND.search(text):
+        blocked.append("urgent request to pay, click, verify or call")
+    return LegitAssessment(pts, why, blocked)
+
+
 @dataclass
 class RuleVerdict:
     score: float
     signals: list[Signal]
     urls: list[UrlReport]
+    legit: LegitAssessment | None = None
 
 
-def rule_score(text: str) -> RuleVerdict:
-    """Noisy-OR of pattern weights and the worst URL score. 0 when nothing fires."""
-    sigs = text_signals(text)
+STRONG = 0.8   # signals at or above this weight are never suppressed by genuine-notice evidence
+
+
+def rule_score(text: str, sender: str | None = None) -> RuleVerdict:
+    """Noisy-OR of pattern weights and the worst URL score. 0 when nothing fires.
+
+    When the message looks like a genuine transactional notice (see ``assess_transactional``), weaker pattern
+    matches such as a bare 'KYC' mention are dropped; strong scam patterns (OTP requests, UPI PIN to
+    receive money, digital arrest, remote-access apps...) are always kept.
+    """
     urls = analyze_urls(text)
+    legit = assess_transactional(text, sender, urls)
+    sigs = text_signals(text)
+    if legit.likely:
+        sigs = [x for x in sigs if x.weight >= STRONG]
     keep = 1.0
-    for s in sigs:
-        keep *= 1.0 - s.weight
+    for x in sigs:
+        keep *= 1.0 - x.weight
     if urls:
         worst = max(u.score for u in urls)
         # A bad link alone is moderately suspicious; with a scam pattern it compounds.
         keep *= 1.0 - 0.8 * worst
-    return RuleVerdict(round(1.0 - keep, 4), sigs, urls)
+    return RuleVerdict(round(1.0 - keep, 4), sigs, urls, legit)
 
 
 # Wording typical of the 2000s UCI spam the model was trained on. Without it, and without any rule
@@ -212,17 +309,25 @@ CLASSIC_SPAM_WORDING = re.compile(
 OUT_OF_DOMAIN_DAMPING = 0.6
 
 
-def combined_probability(model_p, texts) -> list[float]:
-    """Final risk = max(rule score, model probability).
+GENUINE_NOTICE_DAMPING = 0.25
 
-    The model probability is multiplied by ``OUT_OF_DOMAIN_DAMPING`` unless the text contains classic
-    SMS-spam wording. The factor was chosen on the small hand-written set in
-    ``data/modern_scams_eval.csv`` (see README), so treat the resulting numbers as optimistic.
+
+def combined_probability(model_p, texts, senders=None) -> list[float]:
+    """Final risk = max(rule score, damped model probability).
+
+    The model was trained on 2000s English SMS, so its score is damped: by ``GENUINE_NOTICE_DAMPING`` when the
+    message shows genuine-transactional evidence, else by ``OUT_OF_DOMAIN_DAMPING`` unless it contains classic
+    SMS-spam wording. Both factors were chosen on ``data/modern_scams_eval.csv`` only (see README).
     """
+    senders = [None] * len(texts) if senders is None else senders
     out = []
-    for p, t in zip(model_p, texts, strict=True):
-        g = 1.0 if CLASSIC_SPAM_WORDING.search(t) else OUT_OF_DOMAIN_DAMPING
-        out.append(max(float(p) * g, rule_score(t).score))
+    for p, t, snd in zip(model_p, texts, senders, strict=True):
+        rv = rule_score(t, snd)
+        if rv.legit is not None and rv.legit.likely:
+            g = GENUINE_NOTICE_DAMPING
+        else:
+            g = 1.0 if CLASSIC_SPAM_WORDING.search(t) else OUT_OF_DOMAIN_DAMPING
+        out.append(max(float(p) * g, rv.score))
     return out
 
 

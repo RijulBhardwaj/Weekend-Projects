@@ -84,3 +84,35 @@ def test_score_dataframe_has_parts():
     )
     assert {"model_probability", "rule_score", "signals", "spam_probability", "verdict"} <= set(out.columns)
     assert out["verdict"].tolist() == ["SPAM", "LEGIT"]
+
+
+def test_sender_info_formats():
+    assert sg.sender_info("AX-HDFCBK-S").dlt and sg.sender_info("AX-HDFCBK-S").suffix == "S"
+    assert sg.sender_info("VM-SBIUPI").dlt and sg.sender_info("VM-SBIUPI").suffix is None
+    assert sg.sender_info("JD-OFFERS-P").suffix == "P"
+    assert not sg.sender_info("+919876543210").dlt
+    assert not sg.sender_info("").dlt
+
+
+def test_genuine_alert_and_otp_not_flagged_but_scam_with_same_header_is():
+    alert = "Rs 3,480.00 spent on HDFC Bank Card XX7713 at AMAZON on 04-Dec. Avl Lmt Rs 1,12,000."
+    a = sg.assess_transactional(alert, "AX-HDFCBK-S")
+    assert a.likely and sg.rule_score(alert, "AX-HDFCBK-S").score == 0.0
+    otp = "OTP for txn of INR 99 on Card XX9031 is 1234. Do not share with anyone."
+    assert sg.assess_transactional(otp).likely
+    p = sg.combined_probability([0.9], [alert], ["AX-HDFCBK-S"])[0]
+    assert p == pytest.approx(0.9 * sg.GENUINE_NOTICE_DAMPING)
+    # a link to a look-alike domain or an urgent demand disqualifies the genuine-notice evidence
+    phish = "HDFC a/c XX4821 debited Rs 500. Verify immediately at http://hdfc-secure.xyz or it is blocked"
+    assert not sg.assess_transactional(phish, "AX-HDFCBK-S").likely
+    assert sg.rule_score(phish, "AX-HDFCBK-S").score >= 0.5
+    # strong scam patterns survive even with genuine-looking text
+    strong = "Debited Rs 500 from A/c XX4821. Share your OTP with the executive to reverse it. Avl bal Rs 10."
+    assert sg.rule_score(strong, "AX-HDFCBK-S").score >= 0.9
+
+
+def test_frozen_set_is_intact_and_scores_well_with_sender():
+    fz = ss.load_frozen()
+    assert len(fz) >= 40 and set(fz["label"]) == {0, 1}
+    res = ss.modern_comparison(ss.train().model, fz, use_sender=True)
+    assert res["combined"]["recall"] >= 0.95 and res["combined"]["precision"] >= 0.9

@@ -28,6 +28,7 @@ from weekend_apps import scam_signals as sig
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "Spam_Detection" / "sms_spam.csv"
 MODERN_PATH = Path(__file__).resolve().parent / "data" / "modern_scams_eval.csv"
+FROZEN_PATH = Path(__file__).resolve().parent / "data" / "frozen_eval.csv"   # never tune on this file
 RANDOM_STATE = 42
 TEST_SIZE = 0.2
 
@@ -217,17 +218,18 @@ def verdict(prob: float, threshold: float = 0.5) -> str:
 
 
 def score_dataframe(
-    model: SpamModel, df: pd.DataFrame, text_col: str, threshold: float = 0.5
+    model: SpamModel, df: pd.DataFrame, text_col: str, threshold: float = 0.5, sender_col: str | None = None
 ) -> pd.DataFrame:
     """Add ``spam_probability`` (model + rules), its parts, and ``verdict`` columns to a copy of ``df``."""
     out = df.copy()
     texts = out[text_col].fillna("").astype(str)
     p_model = model.predict_proba(texts)
-    rules = [sig.rule_score(t) for t in texts]
+    senders = out[sender_col].fillna("").astype(str).tolist() if sender_col else [None] * len(texts)
+    rules = [sig.rule_score(t, snd) for t, snd in zip(texts, senders, strict=True)]
     out["model_probability"] = np.round(p_model, 4)
     out["rule_score"] = [r.score for r in rules]
     out["signals"] = ["; ".join(s.name for s in r.signals) for r in rules]
-    out["spam_probability"] = np.round(sig.combined_probability(p_model, texts), 4)
+    out["spam_probability"] = np.round(sig.combined_probability(p_model, texts, senders), 4)
     out["verdict"] = np.where(out["spam_probability"] >= threshold, "SPAM", "LEGIT")
     return out
 
@@ -238,14 +240,22 @@ def load_modern(path: Path | str = MODERN_PATH) -> pd.DataFrame:
     return df.dropna().reset_index(drop=True)
 
 
-def modern_comparison(model: SpamModel, df: pd.DataFrame | None = None, threshold: float = 0.5) -> dict:
-    """Metrics of model-only vs rules-only vs combined on the modern set. Keys: model, rules, combined."""
+def load_frozen(path: Path | str = FROZEN_PATH) -> pd.DataFrame:
+    """Frozen held-out set (genuine bank / OTP / delivery / telecom notices with sender ids, plus new scams)."""
+    return pd.read_csv(path).fillna({"sender": ""})
+
+
+def modern_comparison(model: SpamModel, df: pd.DataFrame | None = None, threshold: float = 0.5,
+                      use_sender: bool = True) -> dict:
+    """Metrics of model-only vs rules-only vs combined on a labelled set (default: the modern tuning set).
+
+    If ``df`` has a ``sender`` column and ``use_sender`` is true, senders feed the genuine-notice check.
+    """
     df = load_modern() if df is None else df
     texts = df["text"].tolist()
+    senders = df["sender"].tolist() if use_sender and "sender" in df.columns else None
     p_model = model.predict_proba(texts)
-    p_rules = np.array([sig.rule_score(t).score for t in texts])
-    p_comb = np.array(sig.combined_probability(p_model, texts))
-    return {
-        name: metrics_at(df["label"].to_numpy(), p, threshold)
-        for name, p in (("model", p_model), ("rules", p_rules), ("combined", p_comb))
-    } | {"n": len(df)}
+    p_rules = np.array([sig.rule_score(t, snd).score for t, snd in zip(texts, senders or [None] * len(texts), strict=True)])
+    p_comb = np.array(sig.combined_probability(p_model, texts, senders))
+    return {name: metrics_at(df["label"].to_numpy(), p, threshold)
+            for name, p in (("model", p_model), ("rules", p_rules), ("combined", p_comb))} | {"n": len(df)}

@@ -39,6 +39,15 @@ def test_scam_shield_modern_india_example_shows_patterns_and_links():
     assert not at.exception and any("LEGIT" in e.value for e in at.success)
 
 
+def test_scam_shield_genuine_bank_alert_with_sender_is_legit():
+    at = _run("views/scam_shield.py")
+    at.selectbox[0].select("Genuine bank debit alert").run()
+    assert not at.exception
+    assert at.text_input[0].value == "AX-HDFCBK-S"
+    assert any("LEGIT" in e.value for e in at.success)
+    assert any("genuine transactional notice" in e.value for e in at.success)
+
+
 def test_scam_shield_hinglish_example_flags_otp():
     at = _run("views/scam_shield.py")
     at.selectbox[0].select("Hinglish OTP scam").run()
