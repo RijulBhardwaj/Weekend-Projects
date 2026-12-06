@@ -203,7 +203,7 @@ with tab_card:
             )
         )
         fig.update_layout(
-            title="Confusion matrix", height=320, margin=dict(t=40, b=0), yaxis_autorange="reversed"
+            height=320, margin=dict(t=8, b=0), yaxis_autorange="reversed"
         )
         st.plotly_chart(fig, width="stretch")
     with right:
@@ -219,14 +219,14 @@ with tab_card:
             )
         )
         fig.update_layout(
-            title=f"Precision-recall curve (AP = {pr['average_precision']:.3f})",
             height=320,
-            margin=dict(t=40, b=0),
+            margin=dict(t=8, b=0),
             xaxis_title="Recall",
             yaxis_title="Precision",
             showlegend=False,
         )
         st.plotly_chart(fig, width="stretch")
+        st.caption(f"Average precision {pr['average_precision']:.3f}")
     st.caption(
         "Caveat: the collection is English SMS from the 2000s (UK/Singapore); modern scams, other languages "
         "and near-duplicate messages across the split can make real-world accuracy lower than shown."

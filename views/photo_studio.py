@@ -30,7 +30,9 @@ def show(before, after, name, label):
     c2.image(after, caption="After", width="stretch")
     d1, d2, _ = st.columns([1, 1, 3])
     base = name.replace(" ", "_").lower()
-    d1.download_button("Download PNG", ph.encode_image(after, "PNG"), f"{base}_{label}.png", "image/png")
+    d1.download_button(
+        "Download PNG", ph.encode_image(after, "PNG"), f"{base}_{label}.png", "image/png", type="primary"
+    )
     d2.download_button("Download JPG", ph.encode_image(after, "JPG"), f"{base}_{label}.jpg", "image/jpeg")
 
 

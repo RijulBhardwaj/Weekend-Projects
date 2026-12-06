@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-st.set_page_config(page_title="Weekend Projects", page_icon=":toolbox:", layout="wide")
+st.set_page_config(page_title="Weekend Projects", layout="wide")
 
 
 def home():

@@ -124,7 +124,7 @@ with tab_eval:
         "user we recommend 10 unseen movies and check how many of their held-out movies rated 4 stars or "
         "more appear (precision@10 = hits/10, recall@10 = hits / held-out liked movies)."
     )
-    if st.button("Run the offline evaluation"):
+    if st.button("Run the offline evaluation", type="primary"):
         st.session_state["eval_df"] = run_eval(movies_df, ratings_df)
     if "eval_df" in st.session_state:
         edf = st.session_state["eval_df"]
@@ -143,12 +143,11 @@ with tab_eda:
         x=dist.index.astype(str),
         y=dist.values,
         labels={"x": "Rating", "y": "Ratings"},
-        title="Rating distribution",
     )
     c1.plotly_chart(fig, width="stretch")
     tg = mv.top_genres(movies_df)
     fig = px.bar(
-        x=tg.values, y=tg.index, orientation="h", labels={"x": "Movies", "y": ""}, title="Top genres"
+        x=tg.values, y=tg.index, orientation="h", labels={"x": "Movies", "y": "Genre"}
     )
     fig.update_yaxes(autorange="reversed")
     c2.plotly_chart(fig, width="stretch")
