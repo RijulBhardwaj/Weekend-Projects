@@ -44,6 +44,8 @@
 
 ## Screenshots
 
+**Live app:** [https://weekend-ml-lab.streamlit.app/](https://weekend-ml-lab.streamlit.app/)
+
 | Scam Shield | Movie Night | Photo Studio |
 |---|---|---|
 | <img src="docs/screenshots/scam-shield.png" width="320" alt="Scam Shield flagging a fake KYC SMS as spam"> | <img src="docs/screenshots/movie-night.png" width="320" alt="Movie Night recommender"> | <img src="docs/screenshots/photo-studio.png" width="320" alt="Photo Studio auto-enhance before and after"> |
