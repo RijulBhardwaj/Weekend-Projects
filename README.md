@@ -26,6 +26,10 @@
 <img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=flat&logo=streamlit&logoColor=white" alt="Streamlit">
 <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat&logo=javascript&logoColor=black" alt="JavaScript">
 </p>
+<p align="center">
+<a href="https://github.com/RijulBhardwaj/Weekend-Projects/actions/workflows/ci.yml"><img src="https://github.com/RijulBhardwaj/Weekend-Projects/actions/workflows/ci.yml/badge.svg?branch=ccr-89469e25-qxfhkm" alt="CI"></a>
+<a href="https://share.streamlit.io/deploy?repository=RijulBhardwaj/Weekend-Projects&branch=ccr-89469e25-qxfhkm&mainModule=streamlit_app.py"><img src="https://static.streamlit.io/badges/streamlit_badge_black_white.svg" alt="Deploy to Streamlit"></a>
+</p>
 <!-- LIVE_DEMO -->
 
 <img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&color=22C55E&background=0D1117&width=600&center=true&vCenter=true&lines=python+evaluate.py;streamlit+run+spam_detector.py" alt="Animated terminal line typing: python evaluate.py ; streamlit run spam_detector.py">
@@ -38,15 +42,33 @@
 
 </div>
 
-## Live app / Run locally
+## Screenshots
+
+| Scam Shield | Movie Night | Photo Studio |
+|---|---|---|
+| <img src="docs/screenshots/scam-shield.png" width="320" alt="Scam Shield flagging a fake KYC SMS as spam"> | <img src="docs/screenshots/movie-night.png" width="320" alt="Movie Night recommender"> | <img src="docs/screenshots/photo-studio.png" width="320" alt="Photo Studio auto-enhance before and after"> |
+
+## Quick start
 
 The Scam Shield, Movie Night and Photo Studio projects are served from one Streamlit hub (`streamlit_app.py`).
 
 ```bash
-pip install -r requirements.txt && streamlit run streamlit_app.py
+git clone https://github.com/RijulBhardwaj/Weekend-Projects && cd Weekend-Projects
+pip install -r requirements.txt
+streamlit run streamlit_app.py
 ```
 
-To deploy: push to GitHub, then on [share.streamlit.io](https://share.streamlit.io) create an app with main file `streamlit_app.py` (Python 3.13).
+## Deploy
+
+One tap: [![Deploy to Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/deploy?repository=RijulBhardwaj/Weekend-Projects&branch=ccr-89469e25-qxfhkm&mainModule=streamlit_app.py)
+(Python 3.13, main file `streamlit_app.py`, no secrets needed; details under "Deploy (Streamlit Community Cloud)" below).
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+ruff check . && pytest -q      # 60 tests pass (checked locally)
+```
 
 ### Who it is for and business value
 
