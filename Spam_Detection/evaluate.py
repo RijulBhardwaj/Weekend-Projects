@@ -1,14 +1,17 @@
-"""Print test metrics for both models on the same 80/20 stratified split used for training."""
-import pandas as pd
-from sklearn.metrics import classification_report
-from sklearn.model_selection import train_test_split
-from sklearn.naive_bayes import MultinomialNB
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import Pipeline
-from sklearn.feature_extraction.text import TfidfVectorizer
+"""Print held-out metrics for the Scam Shield model (run from anywhere: python Spam_Detection/evaluate.py)."""
+import sys
+from pathlib import Path
 
-df = pd.read_csv("sms_spam.csv")
-Xtr, Xte, ytr, yte = train_test_split(df["text"], df["label"], test_size=0.2, random_state=42, stratify=df["label"])
-for name, clf in [("Naive Bayes", MultinomialNB()), ("Logistic Regression", LogisticRegression(max_iter=1000))]:
-    m = Pipeline([("tfidf", TfidfVectorizer(stop_words="english")), ("clf", clf)]).fit(Xtr, ytr)
-    print(name); print(classification_report(yte, m.predict(Xte), target_names=["ham", "spam"], digits=3))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from weekend_apps import scam_shield as ss  # noqa: E402
+
+if __name__ == "__main__":
+    t = ss.train()
+    print(f"train={t.n_train} held-out={t.n_test} spam share in held-out={t.y_test.mean():.3f}")
+    m = ss.metrics_at(t.y_test, t.p_test, 0.5)
+    ap = ss.pr_curve(t.y_test, t.p_test)["average_precision"]
+    print(f"threshold 0.5: precision={m['precision']:.3f} recall={m['recall']:.3f} "
+          f"F1={m['f1']:.3f} accuracy={m['accuracy']:.3f} avg-precision={ap:.3f}")
+    (tn, fp), (fn, tp) = m["confusion"]
+    print(f"confusion: TN={tn} FP={fp} FN={fn} TP={tp}")

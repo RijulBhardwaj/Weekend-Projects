@@ -1,0 +1,11 @@
+line-length = 110
+extend-exclude = ["cat-platform", ".claude", "Comments"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[lint.per-file-ignores]
+# long regexes and example messages are clearer on one line
+"weekend_apps/scam_signals.py" = ["E501"]
+"weekend_apps/scam_shield.py" = ["E501"]
+"views/scam_shield.py" = ["E501"]
