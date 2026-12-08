@@ -34,8 +34,8 @@ Secondary sources only; original RBI / CERT-In / TRAI documents were not opened,
 Flagging real bank alerts and OTPs is the costliest failure. `assess_transactional` scores evidence (DLT header, masked
 XX1234 account, "never share" wording or OTP hand-over, routine transaction vocabulary, only official links) and needs
 >= 2 points and no disqualifier (suspicious link, urgent pay/click/verify/call request). Then the model score is x0.25
-and weak pattern hits are ignored; strong scam patterns are never suppressed. Tuned on `modern_scams_eval.csv` only;
-`frozen_eval.csv` (44 messages) was written before the change and not used for tuning, though I had seen the pre-change
+and weak pattern hits are ignored; strong scam patterns are never suppressed. Tuned on `weekend_apps/data/modern_scams_eval.csv` only;
+`weekend_apps/data/frozen_eval.csv` (44 messages) was written before the change and not used for tuning, though I had seen the pre-change
 list of its errors before designing the rules.
 
 | Item | Elephant | Goldfish | Verdict |

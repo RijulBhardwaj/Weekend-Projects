@@ -12,6 +12,7 @@ shows *why* it looks suspicious, and can score a whole CSV of messages.
 - App tabs: single message (threshold slider), batch CSV scoring with download, model card.
 
 ## Metrics (held-out 20%, 1,115 messages, stratified, seed 42, threshold 0.5)
+
 | Precision | Recall | F1 | Accuracy | Avg. precision |
 |---|---|---|---|---|
 | 1.000 | 0.960 | 0.979 | 0.995 | 0.991 |
@@ -21,4 +22,4 @@ Caveats: old English SMS only; the dataset contains near-duplicate messages, so 
 
 ## Run
 From the repository root: `pip install -r requirements.txt && streamlit run streamlit_app.py`, then open Scam Shield.
-Code: `weekend_apps/scam_shield.py` (logic), `pages/scam_shield.py` (UI), `tests/test_scam_shield.py`.
+Code: `weekend_apps/scam_shield.py` (logic), `views/scam_shield.py` (UI), `tests/test_scam_shield.py`.
