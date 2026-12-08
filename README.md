@@ -27,8 +27,8 @@
 <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat&logo=javascript&logoColor=black" alt="JavaScript">
 </p>
 <p align="center">
-<a href="https://github.com/RijulBhardwaj/Weekend-Projects/actions/workflows/ci.yml"><img src="https://github.com/RijulBhardwaj/Weekend-Projects/actions/workflows/ci.yml/badge.svg?branch=ccr-89469e25-qxfhkm" alt="CI"></a>
-<a href="https://share.streamlit.io/deploy?repository=RijulBhardwaj/Weekend-Projects&branch=ccr-89469e25-qxfhkm&mainModule=streamlit_app.py"><img src="https://static.streamlit.io/badges/streamlit_badge_black_white.svg" alt="Deploy to Streamlit"></a>
+<a href="https://github.com/RijulBhardwaj/Weekend-Projects/actions/workflows/ci.yml"><img src="https://github.com/RijulBhardwaj/Weekend-Projects/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="https://share.streamlit.io/deploy?repository=RijulBhardwaj/Weekend-Projects&branch=main&mainModule=streamlit_app.py"><img src="https://static.streamlit.io/badges/streamlit_badge_black_white.svg" alt="Deploy to Streamlit"></a>
 </p>
 <!-- LIVE_DEMO -->
 
@@ -173,10 +173,10 @@ The suite has 60 tests across `tests/test_scam_shield.py`, `tests/test_scam_sign
 
 ## Deploy
 
-[![Deploy to Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/deploy?repository=RijulBhardwaj/Weekend-Projects&branch=ccr-89469e25-qxfhkm&mainModule=streamlit_app.py)
+[![Deploy to Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/deploy?repository=RijulBhardwaj/Weekend-Projects&branch=main&mainModule=streamlit_app.py)
 
-1. Push the branch `ccr-89469e25-qxfhkm` to GitHub.
-2. On [share.streamlit.io](https://share.streamlit.io) create an app: branch `ccr-89469e25-qxfhkm`, main file `streamlit_app.py`, Python 3.13.
+1. Push the branch `main` to GitHub.
+2. On [share.streamlit.io](https://share.streamlit.io) create an app: branch `main`, main file `streamlit_app.py`, Python 3.13.
 3. No secrets are needed. MovieLens (about 1 MB) is downloaded at first run into `data_cache/`.
 
 A cold deep link to `/movie-night` used to flash "Page not found" because a root `pages/` directory triggers Streamlit's legacy page discovery before `st.navigation`. The directory is now `views/`.
